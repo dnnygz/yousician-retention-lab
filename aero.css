@@ -18,3 +18,8 @@
 [data-testid="stAlert"] {border-radius:15px;border:1px solid #ffffff;}
 h2,h3 {color:#14536b;letter-spacing:-.025em;}
 @media(max-width:600px){.aero-hero{padding:22px}.aero-hero:after{right:-65px;opacity:.45}.aero-hero h1,.aero-hero p{max-width:95%}}
+/* Formularios de inferencia y lectura en pantallas pequeñas. */
+[data-testid="stForm"] {background:#ffffffb8;border:1px solid #b4dce8;border-radius:20px;padding:24px;}
+[data-testid="stTextInput"] input,[data-testid="stNumberInput"] input {color:#153d50;}
+[data-testid="stCaptionContainer"] {color:#365e70;}
+@media(max-width:600px){[data-testid="stForm"]{padding:16px}.block-container{padding-top:2rem}}

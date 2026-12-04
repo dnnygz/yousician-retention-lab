@@ -56,143 +56,114 @@ def metricas(y, p, umbral):
             'precisión': tp / max(tp + fp, 1), 'recall': tp / max(tp + fn, 1)}
 
 
-st.markdown("""<div class="aero-hero"><div class="aero-kicker">Yousician Ukulele / Retention Lab</div><h1>Que la música no se detenga.</h1><p>Predicción de inactividad temprana · Grupo 02 · UPC<br>Demo académica con datos históricos, sin conexión a Yousician.</p></div>""", unsafe_allow_html=True)
-st.info('Modelo de apoyo a la priorización, no diagnóstico: precisión histórica 22–26 %, solo 14 abandonos en prueba. Las puntuaciones no están calibradas y las asociaciones no implican causalidad.')
-
-t1, t2, t3, t4, t5 = st.tabs(['Resumen', 'Lista de riesgo', 'Capacidad de contacto', 'Estudiante', 'Cargar tus datos'])
-
-# ------------------------------------------------------------------ 1
-with t1:
-    st.subheader('El problema')
-    st.write('Al cerrar la primera semana de un estudiante, el equipo de retención debe decidir **a quién acompañar primero**. '
-             'El modelo entrega una puntuación de riesgo de que el estudiante **no tenga ninguna actividad entre los días 15 y 30** desde su registro.')
-    c = st.columns(3)
-    c[0].info('**Días 0 a 7**\n\nVentana de variables: lo que el modelo puede ver (21 variables por estudiante).')
-    c[1].warning('**Días 7 a 14**\n\nVentana de intervención: no se usa como variable. Aquí actuaría el equipo.')
-    c[2].error('**Días 15 a 30**\n\nVentana del objetivo: `abandono = 1` si no hay actividad.')
-
-    st.subheader('Datos')
-    d = st.columns(4)
-    d[0].metric('Estudiantes modelados', f'{len(train) + len(test)}')
-    d[1].metric('Entrenamiento', f'{len(train)}', f'{int(train.abandono.sum())} abandonos', delta_color='off')
-    d[2].metric('Prueba', f'{len(test)}', f'{int(test.abandono.sum())} abandonos', delta_color='off')
-    d[3].metric('Tasa de abandono', f'{pd.concat([train, test]).abandono.mean():.1%}')
-
-    st.subheader('Resultados en el conjunto de prueba (calculados en vivo)')
-    filas = []
-    for n in MODELOS:
-        m = metricas(y_test, PROB[n], UMBRAL[n])
-        filas.append({'Modelo': n, 'ROC-AUC': roc_auc_score(y_test, PROB[n]), 'PR-AUC': average_precision_score(y_test, PROB[n]),
-                      'Umbral': UMBRAL[n], 'Recall': m['recall'], 'Precisión': m['precisión'],
-                      'Detectados': f"{m['detectados']} de {int(y_test.sum())}", 'Falsas alarmas': m['falsas alarmas'],
-                      'F2': fbeta_score(y_test, (PROB[n] >= UMBRAL[n]).astype(int), beta=2)})
-    st.dataframe(pd.DataFrame(filas).set_index('Modelo').style.format(
-        {'ROC-AUC': '{:.3f}', 'PR-AUC': '{:.3f}', 'Umbral': '{:.2f}', 'Recall': '{:.3f}', 'Precisión': '{:.3f}', 'F2': '{:.3f}'}),
-        use_container_width=True)
-    st.caption(f'Referencia: el azar tendría PR-AUC ≈ {y_test.mean():.3f}. Un modelo que diga "nadie abandona" acierta '
-               f'{1 - y_test.mean():.1%} (accuracy) pero detecta 0 abandonos. Con solo {int(y_test.sum())} abandonos en prueba, '
-               'la diferencia entre modelos no es concluyente (intervalos bootstrap incluyen 0). Se selecciona la regresión logística.')
-
-# ------------------------------------------------------------------ 2
-with t2:
-    st.subheader('Lista de riesgo de los estudiantes de prueba')
-    a, b = st.columns([1, 2])
-    modelo = a.radio('Modelo', [LR_NAME, RF_NAME], horizontal=True)
-    umbral = b.slider('Umbral de decisión (marcar como "en riesgo" si la puntuación alcanza o supera el umbral)', 0.05, 0.95, UMBRAL[modelo], 0.01)
-    m = metricas(y_test, PROB[modelo], umbral)
-    k = st.columns(5)
-    k[0].metric('Marcados en riesgo', m['marcados'])
-    k[1].metric('Abandonos detectados', f"{m['detectados']} de {int(y_test.sum())}")
-    k[2].metric('Falsas alarmas', m['falsas alarmas'])
-    k[3].metric('Recall', f"{m['recall']:.1%}")
-    k[4].metric('Precisión', f"{m['precisión']:.1%}")
-    st.caption('Bajar el umbral detecta más abandonos pero marca más estudiantes por error; subirlo hace lo contrario.')
-
-    lista = pd.DataFrame({'user_id': test['user_id'], 'score_riesgo': PROB[modelo]}).sort_values('score_riesgo', ascending=False).reset_index(drop=True)
-    lista.insert(0, 'ranking', lista.index + 1)
-    lista['en_riesgo'] = np.where(lista['score_riesgo'] >= umbral, 'Sí', 'No')
-    lista['abandono_real (solo demo)'] = lista['user_id'].map(test.set_index('user_id')['abandono']).map({1: 'Inactivo', 0: 'Con actividad'})
-    st.dataframe(lista.style.format({'score_riesgo': '{:.1%}'}), use_container_width=True, height=380, hide_index=True)
-    st.download_button('Descargar lista (CSV)', lista.drop(columns='abandono_real (solo demo)').to_csv(index=False).encode(),
-                       'lista_riesgo.csv', 'text/csv')
-
-# ------------------------------------------------------------------ 3
-with t3:
-    st.subheader('¿Cuántos abandonos alcanzamos según a cuántos contactemos?')
-    modelo3 = st.radio('Modelo ', [LR_NAME, RF_NAME], horizontal=True, key='m3')
-    pct = st.slider('Porcentaje de estudiantes de mayor riesgo a contactar', 5, 50, 20, 5, format='%d %%')
-    n = int(round(pct / 100 * len(test)))
-    orden = np.argsort(-PROB[modelo3])
-    capt = int(y_test[orden[:n]].sum())
-    azar = y_test.sum() * n / len(test)
-    c = st.columns(4)
-    c[0].metric('Estudiantes a contactar', n)
-    c[1].metric('Abandonos alcanzados', f'{capt} de {int(y_test.sum())}')
-    c[2].metric('Con contacto al azar', f'{azar:.1f}')
-    c[3].metric('Precisión en ese grupo', f'{capt / n:.1%}')
-
-    xs = np.arange(0, len(test) + 1)
-    curva = [0] + list(np.cumsum(y_test[orden]))
-    fig, ax = plt.subplots(figsize=(8, 3.8))
-    ax.plot(xs / len(test) * 100, curva, color=AZUL, lw=2, label='Modelo')
-    ax.plot([0, 100], [0, y_test.sum()], ls='--', color=GRIS, label='Azar')
-    ax.axvline(n / len(test) * 100, color=NARANJA, lw=1.2); ax.scatter([n / len(test) * 100], [capt], color=NARANJA, zorder=5)
-    ax.set_xlabel('% de estudiantes contactados (de mayor a menor riesgo)'); ax.set_ylabel('Abandonos alcanzados')
-    ax.legend(frameon=False); plt.tight_layout(); st.pyplot(fig); plt.close(fig)
-    st.caption('Elegir el porcentaje depende del costo de cada intervención. Identificar el riesgo no demuestra que intervenir reduzca el abandono: eso requiere un piloto con grupo de control.')
-
-# ------------------------------------------------------------------ 4
-with t4:
-    st.subheader('¿Por qué este estudiante sale con este riesgo?')
-    ordenados = list(pd.DataFrame({'u': test['user_id'], 'p': PROB[LR_NAME]}).sort_values('p', ascending=False)['u'])
-    uid = st.selectbox('Estudiante (ordenados de mayor a menor riesgo)', ordenados)
-    fila = test[test['user_id'] == uid]
-    p = float(MODELOS[LR_NAME].predict_proba(fila[FEATS])[:, 1][0])
-    c = st.columns(3)
-    c[0].metric('Puntuación de riesgo', f'{p:.1%}')
-    c[1].metric('Clasificación', 'En riesgo' if p >= UMBRAL[LR_NAME] else 'Sin alerta')
-    c[2].metric('Resultado real (demo)', 'Inactivo' if int(fila['abandono'].iloc[0]) == 1 else 'Con actividad')
-    aporte = contribuciones(fila).iloc[0]
-    top = aporte.reindex(aporte.abs().sort_values(ascending=False).index[:8]).iloc[::-1]
-    fig, ax = plt.subplots(figsize=(8, 3.8))
-    ax.barh(top.index, top.values, color=[NARANJA if v > 0 else AZUL for v in top.values]); ax.axvline(0, color='black', lw=0.8)
-    ax.set_title('Variables que más empujan el riesgo de este estudiante\nnaranja = sube el riesgo, azul = lo baja', fontsize=10)
-    plt.tight_layout(); st.pyplot(fig); plt.close(fig)
-    st.caption('Los aportes se expresan en la escala log-odds. Aporte = coeficiente de la regresión logística × valor estandarizado de la variable. Son asociaciones, no causas.')
-
-# ------------------------------------------------------------------ 5
-with t5:
-    st.subheader('Puntuar tus propios estudiantes')
-    st.write('Sube un CSV con la columna `user_id` y estas 21 variables (las mismas definiciones de la fase 3):')
-    st.code(', '.join(FEATS), language=None)
-    st.download_button('Descargar plantilla (CSV con 5 estudiantes)', test[['user_id'] + FEATS].head(5).to_csv(index=False).encode(), 'plantilla.csv', 'text/csv')
-    up = st.file_uploader('CSV', type='csv')
-    if up is not None:
-        try:
-            df = pd.read_csv(up, dtype={'user_id': str})
-        except (ValueError, UnicodeError) as exc:
-            st.error(f'No se pudo leer el CSV: {exc}')
-            st.stop()
-        faltan = [c for c in ['user_id'] + FEATS if c not in df.columns]
-        if faltan:
-            st.error(f'Faltan columnas: {faltan}')
+st.markdown("""<div class="aero-hero"><div class="aero-kicker">Yousician Ukulele / Retention Lab</div><h1>Acompaña su próxima canción.</h1><p>Evalúa la primera semana y descubre a quién acompañar primero.</p></div>""", unsafe_allow_html=True)
+st.caption('Demo con datos históricos · Inferencia al instante · Actividad de los días 0 a 7')
+ETIQUETAS = dict(zip(FEATS, [
+    {'pct_played_in_full_inicial': 'Ejercicios completados', 'pct_restarted_inicial': 'Ejercicios reiniciados',
+     'pct_quit_inicial': 'Ejercicios interrumpidos', 'pct_failed_inicial': 'Ejercicios fallidos',
+     'pct_weekly_challenge_inicial': 'Retos semanales', 'time_playing_inicial': 'Tiempo de práctica',
+     'difficulty_level_inicial': 'Nivel de dificultad', 'pct_sesiones_dia0_inicial': 'Sesiones en el primer día',
+     'frac_segunda_mitad_inicial': 'Actividad en la segunda mitad de la semana', 'dias_activos_iniciales': 'Días activos',
+     'ultimo_dia_activo_inicial': 'Último día activo', 'success_rate_notes_inicial': 'Acierto en notas',
+     'success_rate_chords_inicial': 'Acierto en acordes', 'pct_rejected_inicial': 'Notas rechazadas',
+     'avg_timing_offset_inicial': 'Desfase medio de ritmo', 'avg_pitch_offset_inicial': 'Desfase medio de tono',
+     'avg_abs_timing_offset_inicial': 'Error absoluto de ritmo', 'avg_abs_pitch_offset_inicial': 'Error absoluto de tono',
+     'log_n_sesiones_iniciales': 'Sesiones · log(1+x)', 'log_n_sesiones_practica_inicial': 'Práctica libre · log(1+x)',
+     'log_n_ejercicios_inicial': 'Ejercicios · log(1+x)'}[feature] for feature in FEATS]))
+individual, equipo = st.tabs(['Inferencia personal', 'Lista de prioridad'])
+with individual:
+    st.subheader('Prueba con un estudiante')
+    st.write('Elige un ejemplo precargado, ajusta su actividad y calcula su prioridad de acompañamiento.')
+    orden = np.argsort(PROB[LR_NAME])
+    ejemplos = [int(orden[-1]), int(orden[len(orden)//2]), int(orden[0])]
+    etiquetas = ['Ejemplo 1 · Prioridad alta', 'Ejemplo 2 · Perfil intermedio', 'Ejemplo 3 · Actividad constante']
+    ejemplo = st.selectbox('Ejemplo para la demostración', range(3), format_func=lambda i: etiquetas[i])
+    fila = test.iloc[[ejemplos[ejemplo]]]
+    st.caption('Actividad histórica real del conjunto de prueba. Los nombres precargados son ficticios.')
+    with st.form(f'perfil_{ejemplo}'):
+        st.markdown('#### Datos personales')
+        a, b = st.columns(2)
+        nombre = a.text_input('Nombre del estudiante', ['Lucía', 'Mateo', 'Valentina'][ejemplo], key=f'nombre_{ejemplo}')
+        uid = b.text_input('Identificador', str(fila['user_id'].iloc[0]), key=f'uid_{ejemplo}')
+        st.caption('Estos datos identifican el resultado. El modelo solo utiliza la actividad de la primera semana.')
+        st.markdown('#### Actividad de la primera semana')
+        a, b, c = st.columns(3)
+        a.metric('Días activos', int(fila['dias_activos_iniciales'].iloc[0]))
+        b.metric('Sesiones', round(np.expm1(fila['log_n_sesiones_iniciales'].iloc[0])))
+        c.metric('Ejercicios', round(np.expm1(fila['log_n_ejercicios_inicial'].iloc[0])))
+        valores = {}
+        with st.expander('Ajustar los datos precargados'):
+            st.caption('Valores en las unidades originales del dataset. Las proporciones y los volúmenes logarítmicos conservan su escala. Los campos vacíos se completan con la mediana de entrenamiento.')
+            columnas = st.columns(2)
+            for i, feature in enumerate(FEATS):
+                etiqueta = ETIQUETAS[feature]
+                valor = fila[feature].iloc[0]
+                valores[feature] = columnas[i % 2].number_input(etiqueta, value=None if pd.isna(valor) else float(valor), key=f'{ejemplo}_{feature}', format='%.6f', help=feature)
+        enviar = st.form_submit_button('Calcular prioridad', type='primary')
+    if enviar:
+        if not nombre.strip() or not uid.strip():
+            st.error('Completa el nombre y el identificador.')
         else:
-            if df.empty or df['user_id'].isna().any() or df['user_id'].duplicated().any():
-                st.error('El CSV debe tener al menos una fila e identificadores únicos y no vacíos.')
-                st.stop()
+            datos = pd.DataFrame([valores], columns=FEATS).astype(float)
+            score = float(MODELOS[LR_NAME].predict_proba(datos)[0, 1])
+            st.session_state['resultado'] = (nombre.strip(), uid.strip(), score)
+    if 'resultado' in st.session_state:
+        nombre, uid, score = st.session_state['resultado']
+        st.divider()
+        st.subheader(f'Resultado para {nombre}')
+        st.caption(f'Identificador: {uid} · Último cálculo enviado')
+        a, b = st.columns(2)
+        a.metric('Índice de riesgo', f'{score * 100:.1f} / 100')
+        prioritario = score >= UMBRAL[LR_NAME]
+        b.metric('Acompañamiento', 'Prioritario' if prioritario else 'Seguimiento habitual')
+        st.write('El índice ordena el acompañamiento según la actividad de la primera semana y anticipa inactividad entre los días 15 y 30.')
+        st.info('Siguiente paso sugerido: ofrecer una práctica breve y preguntar qué le está costando.' if prioritario else 'Siguiente paso sugerido: animar a continuar con su rutina de práctica.')
+
+with equipo:
+    st.subheader('A quién acompañar primero')
+    st.write('Los estudiantes de prueba ya están cargados. Ajusta la capacidad de tu equipo para preparar la lista de contacto.')
+    lista = pd.DataFrame({'Identificador': test['user_id'], 'Índice de riesgo': PROB[LR_NAME] * 100}).sort_values('Índice de riesgo', ascending=False).reset_index(drop=True)
+    lista.insert(0, 'Prioridad', lista.index + 1)
+    cantidad = st.slider('Estudiantes que puedes acompañar', 1, len(lista), round(len(lista) * .2))
+    a, b = st.columns(2)
+    a.metric('Estudiantes disponibles', len(lista))
+    b.metric('Contactar primero', cantidad)
+    lista['Plan'] = np.where(lista['Prioridad'] <= cantidad, 'Contactar primero', 'Seguimiento habitual')
+    st.caption('Datos históricos de prueba · Ordenados de mayor a menor índice.')
+    st.dataframe(lista.style.format({'Índice de riesgo': '{:.1f} / 100'}), hide_index=True, use_container_width=True, height=380)
+    st.download_button('Descargar lista de prioridad', lista.to_csv(index=False).encode(), 'lista_prioridad.csv', 'text/csv')
+    with st.expander('Evaluar un archivo propio'):
+        st.subheader('Puntuar tus propios estudiantes')
+        st.write('Sube un CSV con la columna `user_id` y estas 21 variables (las mismas definiciones de la fase 3):')
+        st.code(', '.join(FEATS), language=None)
+        st.download_button('Descargar plantilla (CSV con 5 estudiantes)', test[['user_id'] + FEATS].head(5).to_csv(index=False).encode(), 'plantilla.csv', 'text/csv')
+        up = st.file_uploader('CSV', type='csv')
+        if up is not None:
             try:
-                df[FEATS] = df[FEATS].apply(pd.to_numeric, errors='raise')
-                if np.isinf(df[FEATS].to_numpy(dtype=float)).any():
-                    raise ValueError('Hay valores infinitos.')
-            except (ValueError, TypeError) as exc:
-                st.error(f'Las variables deben ser numéricas o vacías: {exc}')
+                df = pd.read_csv(up, dtype={'user_id': str})
+            except (ValueError, UnicodeError) as exc:
+                st.error(f'No se pudo leer el CSV: {exc}')
                 st.stop()
-            pr = MODELOS[LR_NAME].predict_proba(df[FEATS])[:, 1]
-            out = pd.DataFrame({'user_id': df['user_id'], 'score_riesgo': pr}).sort_values('score_riesgo', ascending=False).reset_index(drop=True)
-            out.insert(0, 'ranking', out.index + 1)
-            out['en_riesgo'] = np.where(out['score_riesgo'] >= UMBRAL[LR_NAME], 'Sí', 'No')
-            st.dataframe(out.style.format({'score_riesgo': '{:.1%}'}), use_container_width=True, hide_index=True)
-            st.download_button('Descargar resultado', out.to_csv(index=False).encode(), 'riesgo_resultado.csv', 'text/csv')
+            faltan = [c for c in ['user_id'] + FEATS if c not in df.columns]
+            if faltan:
+                st.error(f'Faltan columnas: {faltan}')
+            else:
+                if df.empty or df['user_id'].isna().any() or df['user_id'].str.strip().eq('').any() or df['user_id'].duplicated().any():
+                    st.error('El CSV debe tener al menos una fila e identificadores únicos y no vacíos.')
+                    st.stop()
+                try:
+                    df[FEATS] = df[FEATS].apply(pd.to_numeric, errors='raise')
+                    if np.isinf(df[FEATS].to_numpy(dtype=float)).any():
+                        raise ValueError('Hay valores infinitos.')
+                except (ValueError, TypeError) as exc:
+                    st.error(f'Las variables deben ser numéricas o vacías: {exc}')
+                    st.stop()
+                pr = MODELOS[LR_NAME].predict_proba(df[FEATS])[:, 1]
+                out = pd.DataFrame({'user_id': df['user_id'], 'indice_riesgo': pr * 100}).sort_values('indice_riesgo', ascending=False).reset_index(drop=True)
+                out.insert(0, 'ranking', out.index + 1)
+                out['en_riesgo'] = np.where(out['indice_riesgo'] >= UMBRAL[LR_NAME] * 100, 'Sí', 'No')
+                st.dataframe(out.style.format({'indice_riesgo': '{:.1f} / 100'}), use_container_width=True, hide_index=True)
+                st.download_button('Descargar resultado', out.to_csv(index=False).encode(), 'riesgo_resultado.csv', 'text/csv')
 
 st.divider()
-st.caption('RETENTION LAB · CRISP-DM / Fase 6 · Prototipo académico. No subir datos personales ni confidenciales a una instancia pública.')
+st.caption('RETENTION LAB · Grupo 02 · UPC · Demo académica sin conexión a datos en vivo de Yousician.')
