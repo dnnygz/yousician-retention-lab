@@ -1,0 +1,20 @@
+.stApp {background: radial-gradient(ellipse at 15% 8%,#ffffffd9 0%,transparent 35%), radial-gradient(ellipse at 95% 45%,#c8f7a9aa 0%,transparent 35%), linear-gradient(155deg,#a4dfff 0%,#eafaff 43%,#e9f9d5 100%); background-attachment:fixed;}
+[data-testid="stHeader"] {background: #eafaffbb; backdrop-filter:blur(14px);}
+.block-container {max-width:1200px;padding-top:3.5rem;padding-bottom:3rem;}
+.aero-hero {position:relative;overflow:hidden;isolation:isolate;border:1px solid #ffffff;border-radius:28px;padding:32px 34px;margin-bottom:20px;background:linear-gradient(145deg,#ffffffed 0%,#dcf7ffdb 45%,#a2e7bcbd 100%);box-shadow:0 12px 36px #267b9e28,inset 0 2px 3px white;}
+.aero-hero:before {content:'';position:absolute;z-index:-1;right:-40px;bottom:-95px;width:420px;height:220px;border-radius:50%;background:linear-gradient(155deg,#d8ff8e,#41ae79);transform:rotate(-16deg);box-shadow:0 -6px 24px #ffffff9c;}
+.aero-hero:after {content:'';position:absolute;z-index:-1;width:175px;height:175px;right:60px;top:12px;border-radius:50%;background:radial-gradient(circle at 32% 22%,#fff 0%,#d6f9ff8c 23%,#51c6e580 52%,#1385b06b 75%,#ffffffbe 100%);box-shadow:inset 0 0 12px white,0 10px 30px #328eb340;}
+.aero-kicker {font-size:.76rem;font-weight:800;letter-spacing:.16em;color:#176a83;text-transform:uppercase;}
+.aero-hero h1 {font-size:clamp(1.7rem,4vw,2.8rem);line-height:1.12;max-width:75%;color:#12465d;letter-spacing:-.04em;margin:10px 0;text-shadow:0 1px white;}
+.aero-hero p {max-width:70%;color:#245368;margin:0;}
+[data-testid="stMetric"] {background:linear-gradient(180deg,#ffffffeb,#e7f7f9c9);border:1px solid white;border-radius:19px;padding:15px 17px;box-shadow:0 5px 17px #287b9a20,inset 0 1px white;}
+[data-testid="stMetricValue"] {color:#075e80;font-weight:750;}
+[data-baseweb="tab-list"] {gap:4px;flex-wrap:wrap;background:#ffffff94;border:1px solid white;border-radius:16px;padding:5px;box-shadow:0 4px 15px #287b9a18;}
+[data-baseweb="tab"] {border-radius:11px;padding:9px 12px;}
+[data-baseweb="tab"][aria-selected="true"] {background:linear-gradient(#f9ffff,#c2ebf5);color:#075c79;box-shadow:inset 0 1px white,0 2px 5px #257a9625;}
+[data-baseweb="tab-highlight"] {display:none;}
+[data-testid="stButton"] button,[data-testid="stDownloadButton"] button {background:linear-gradient(#f8ffff,#b9e8f4);border:1px solid #82c5da;color:#12465d;border-radius:12px;box-shadow:inset 0 1px white,0 3px 7px #287b9a25;font-weight:650;}
+[data-testid="stDataFrame"], [data-testid="stFileUploaderDropzone"] {border-radius:15px;overflow:hidden;border:1px solid #b4dce8;}
+[data-testid="stAlert"] {border-radius:15px;border:1px solid #ffffff;}
+h2,h3 {color:#14536b;letter-spacing:-.025em;}
+@media(max-width:600px){.aero-hero{padding:22px}.aero-hero:after{right:-65px;opacity:.45}.aero-hero h1,.aero-hero p{max-width:95%}}
